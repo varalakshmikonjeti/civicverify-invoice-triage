@@ -1,38 +1,173 @@
-# Verification Log
+# Verification Log — City Council Invoice Triage Tool
 
-This log records how the tool was tested across **6 realistic council invoices** (stored in `sample-invoices/`), plus automated unit tests in `backend/tests/validator.test.js`.
+This log documents the testing performed on the invoice triage application using eight sample invoice scenarios, automated backend tests, and additional API and frontend checks.
 
-## Automated Unit Test Suite
-Command run: `npm test --prefix backend` (using Node v24.18.1 `node --test` against an in-memory SQLite database).
-Result: **5/5 tests passing** (`190ms–390ms`), covering:
-- Clean invoice passing as `SAFE_TO_APPROVE`
-- Exact duplicate detection across `Ltd` vs `Limited` vendor naming
-- Near-duplicate detection with OCR `O`/`0` misread on invoice number
-- Arithmetic mismatch blocking and recovery after clerk edit + re-validation
-- Missing PO and dual-approval threshold policy flagging
+## 1. Automated Backend Test Suite
 
----
+**Command executed:**
 
-## End-to-End Test Invoices (`POST /api/invoices/samples/:filename`)
+```bash
+npm test
+```
 
-Executed against the live Express server (`server.js` + `db.js` + `extractor.js` + `validator.js`) using the local PDF/heuristic extraction path (`GEMINI_API_KEY` unset):
+**Result: 6/6 tests passed.**
 
-| # | Test Invoice File | Scenario Tested | Expected Triage | Actual Triage | What Worked | What Got Wrong / Issues Caught & Fixed |
-|---|---|---|---|---|---|---|
-| 1 | `01-clean-oakwood-highways.pdf` | Clean digital PDF with 3 line items, PO, VAT 20%, Total £2,916.00 | `SAFE_TO_APPROVE` | `SAFE_TO_APPROVE` | Extracted vendor, VAT ID, invoice `#`, PO, dates, all 3 line items, subtotal (£2,430), tax (£486), total (£2,916). All 6 checks passed. | **Initial bug found & fixed:** Small PDFs (<4KB) allocated in Node's pooled `Buffer` had a non-zero `byteOffset`, causing `pdf-parse` (`pdf.js`) to throw `FormatError: bad XRef entry`. Fixed by passing `new Uint8Array(buffer)` to `pdfParse()`. Also fixed date regex bleeding across newlines. |
-| 2 | `02-duplicate-oakwood-resubmission.pdf` | Resubmitted copy of #1 titled `REMINDER / COPY TAX INVOICE` with `Limited` instead of `Ltd` and a different file hash | `BLOCKED` | `BLOCKED` (`EXACT_VENDOR_AND_INVOICE_NUMBER`) | Normalized `Oakwood Highways & Gritting Limited` to match `Oakwood Highways & Gritting Ltd` and blocked duplicate payment of `INV-2026-0412`. | Worked as designed after the PDF `Uint8Array` fix. |
-| 3 | `03-math-error-civic-print.pdf` | Supplier PDF where line items sum to `£1,120.00` (`2×380 + 12×30`) but printed Subtotal is `£1,220.00` and Total is `£1,464.00` | `BLOCKED` | `BLOCKED` | Extracted both line items accurately and immediately flagged `math_reconciliation:fail` (`Line items sum (1120.00) does not match subtotal (1220.00)`). | None on this fixture; `POST /decision` with `APPROVED` returned HTTP `409 Conflict` as expected. |
-| 4 | `04-messy-ocr-scan-waste-services.txt` | Simulated messy OCR text: `SCAN QUALITY: POOR` header, `TVW-2026-0O71` (`O` instead of `0`), `PO: N/A`, ambiguous `04/05/2026`, `[illegible] surcharge ???` | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` | Caught `O`/`0` ambiguity (`low` confidence), ambiguous `DD/MM/YYYY` date (`medium`), missing PO (`N/A`), `[illegible]` line item (`low`), and stale invoice age (226 days). | **Initial bug found & fixed:** Heuristic initially mistook `SCAN QUALITY: POOR` for the vendor name and failed to parse dates when `\s` matched across `\nDue Date`. Fixed header stop-list and `[ \t]` date boundary. **Known limit:** Notice `04/05/2026` was parsed as `2026-05-04` (UK assumption), which is 226 days old—a US vendor meaning April 5 would need clerk confirmation. |
-| 5 | `05-high-value-roof-repairs.pdf` | High-value invoice (£7,620.00 > £5,000 threshold) dated `2026-07-10` (159 days old) | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` | Extracted £6,350 subtotal + £1,270 VAT = £7,620 total cleanly; flagged both dual-approval threshold and 90-day staleness warning. | None on this fixture. |
-| 6 | `06-missing-number-credit-note.pdf` | Credit adjustment memo with negative amounts (`-£228.00`) and no invoice number | `BLOCKED` | `BLOCKED` | Preserved negative line item, subtotal, VAT, and total (`-228`); flagged `required_fields:fail` (missing Invoice Number) and `council_policy:warn` (negative credit note). | None on this fixture. |
-| 7 | `07-scanned-harbourview-invoice.jpg` | Realistic scanned A4 paper invoice image (`HARBOURVIEW CIVIL ENGINEERING LTD`, `HCE-2026-1194`, `£1,968.00`) | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` | Local `tesseract.js` OCR (93% confidence) extracted vendor, VAT ID, invoice `#`, PO, dates, subtotal (`£1,640`), VAT (`£328`), total (`£1,968`), and all 3 line items; flagged `DD/MM/YYYY` date ambiguity and inferred quantities. | **Initial gap fixed:** Added `tesseract.js` local OCR + header `TAX INVOICE` stripping + OCR table-row quantity inference so scanned images work even without a Gemini API key. |
+The automated tests covered:
 
-## Additional Checks Performed
-1. **Approval & Blocked Guard Check (`POST /api/invoices/:id/decision`):**
-   - Approving #1 (`SAFE_TO_APPROVE`) returned `200 OK`, updated status to `APPROVED`, and exported 1 data row in `GET /api/invoices/export/csv?workflow_status=APPROVED`.
-   - Attempting to approve #2 (`BLOCKED`) without supervisor override returned `409 Conflict` and refused payment approval.
-2. **Production Bundle Verification (`vite build` + Express static serving):**
-   - Built `frontend/dist` (`181.56 kB` JS, `11.02 kB` CSS) and verified Express serves `/` (`200 OK`) and `/api/invoices/health` (`{ ok: true }`).
-3. **Remaining Known Limits Observed:**
-   - **Tesseract First-Run Language Cache:** Local image OCR (`tesseract.js`) downloads `eng` traineddata on its first run when `GEMINI_API_KEY` is not set; in strictly air-gapped environments without pre-cached language data, image OCR gracefully fails closed (`BLOCKED`) so a clerk must verify manually or configure a local `langPath`.
-   - **Multi-page complex tables:** The local heuristic line-item parser expects single-line rows (`Description  Qty  Price  Total` or currency-prefixed rows); wrapped multi-line item descriptions require the multimodal Gemini extractor or manual clerk adjustment in the workbench table.
+| # | Test Scenario | Expected Result | Status |
+|---|---|---|---|
+| 1 | Clean invoice validation | `SAFE_TO_APPROVE` | Passed |
+| 2 | Duplicate detection with supplier-name variations | `BLOCKED` | Passed |
+| 3 | Near-duplicate detection involving OCR differences | Duplicate identified | Passed |
+| 4 | Calculation mismatch and correction workflow | Block, then re-validate | Passed |
+| 5 | Missing PO and high-value invoice | `NEEDS_HUMAN_LOOK` | Passed |
+| 6 | Indian Rupee and GST invoice validation | Correct extraction and validation | Passed |
+
+## 2. Manual Invoice Verification
+
+Eight sample invoice scenarios were tested through the application.
+
+| # | Invoice File / Scenario | Expected Triage | Observed Triage |
+|---|---|---|---|
+| 1 | Clean Oakwood Highways invoice | `SAFE_TO_APPROVE` | `SAFE_TO_APPROVE` |
+| 2 | Duplicate Oakwood resubmission | `BLOCKED` | `BLOCKED` |
+| 3 | Civic Print calculation mismatch | `BLOCKED` | `BLOCKED` |
+| 4 | Poor-quality Waste Services scan | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` |
+| 5 | High-value roof repairs | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` |
+| 6 | Credit note with missing invoice number | `BLOCKED` | `BLOCKED` |
+| 7 | Scanned Harbourview invoice | `NEEDS_HUMAN_LOOK` | `NEEDS_HUMAN_LOOK` |
+| 8 | Indian Rupee GST invoice | `SAFE_TO_APPROVE` | `SAFE_TO_APPROVE` |
+
+### Test Case 1: Clean Oakwood Highways Invoice
+
+- Vendor: Oakwood Highways & Gritting Ltd
+- Invoice number: `INV-2026-0412`
+- Subtotal: £2,430.00
+- VAT: £486.00
+- Total: £2,916.00
+- Result: `SAFE_TO_APPROVE`
+
+The application extracted the supplier details, invoice number, dates, purchase order, line items, subtotal, VAT, and total. The calculations reconciled correctly.
+
+### Test Case 2: Duplicate Oakwood Invoice
+
+- Vendor: Oakwood Highways & Gritting Limited
+- Invoice number: `INV-2026-0412`
+- Result: `BLOCKED`
+
+The application identified the previously submitted invoice despite differences in supplier-name formatting and document content.
+
+### Test Case 3: Civic Print Calculation Mismatch
+
+- Vendor: Civic Print & Signage Co
+- Invoice number: `CP-9084`
+- Line-item sum: £1,120.00
+- Stated subtotal: £1,220.00
+- Total: £1,464.00
+- Result: `BLOCKED`
+
+The application identified the mismatch between the line-item sum and the stated subtotal.
+
+### Test Case 4: Poor-Quality Waste Services Scan
+
+- Vendor: Thames Valley Waste & Recycling Ltd
+- Invoice number: `TVW-2026-0O71`
+- Subtotal: £981.00
+- VAT: £196.20
+- Total: £1,177.20
+- Result: `NEEDS_HUMAN_LOOK`
+
+The invoice contained OCR ambiguity, an unclear invoice number, an ambiguous date, a missing PO reference, and an illegible line-item description. The application flagged these issues for manual verification.
+
+### Test Case 5: High-Value Roof Repairs Invoice
+
+- Invoice total: £7,620.00
+- Configured approval threshold: £5,000
+- Invoice age: 159 days
+- Result: `NEEDS_HUMAN_LOOK`
+
+The calculations were consistent, but the invoice exceeded the configured approval threshold and the 90-day stale-invoice limit.
+
+### Test Case 6: Credit Note with Missing Invoice Number
+
+- Document type: Credit adjustment
+- Total: -£228.00
+- Invoice number: Missing
+- Result: `BLOCKED`
+
+The application preserved the negative amounts and identified the missing invoice number as a critical validation issue.
+
+### Test Case 7: Scanned Harbourview Invoice
+
+- Vendor: Harbourview Civil Engineering Ltd
+- Invoice number: `HCE-2026-1194`
+- Subtotal: £1,640.00
+- VAT: £328.00
+- Total: £1,968.00
+- Result: `NEEDS_HUMAN_LOOK`
+
+The application extracted the invoice information from the scanned document. Date ambiguity and uncertain line-item details required additional review.
+
+### Test Case 8: Indian Rupee GST Invoice
+
+- Currency: INR
+- Result: `SAFE_TO_APPROVE`
+
+The application extracted the required invoice fields and checked the GST calculations. The arithmetic reconciled within the configured rounding tolerance.
+
+## 3. Additional API and Workflow Checks
+
+The following application workflows were manually explored:
+
+- Invoice upload and sample invoice processing.
+- Duplicate invoice detection.
+- Invoice detail inspection.
+- Manual correction and re-validation.
+- Approval and blocked-status handling.
+- Dashboard and review queue.
+- Search and status filtering.
+- CSV export.
+
+The approval workflow was checked using the available application controls. A blocked invoice should not proceed through normal approval without the required review or override process.
+
+## 4. Frontend Production Build
+
+**Command executed:**
+
+```bash
+npm run build
+```
+
+**Observed result:** The Vite production build completed successfully.
+
+The generated frontend bundle was checked for build errors.
+
+## 5. Known Limitations
+
+### OCR and Document Quality
+
+Poor-quality scans and handwritten content may result in incomplete or uncertain extraction. These invoices require manual review.
+
+### First-Run OCR Setup
+
+Local OCR processing may require downloading language data during its first run. In an offline environment without cached language files, OCR may not be available.
+
+### Complex Invoice Tables
+
+The local heuristic parser may not correctly process wrapped or multi-line item descriptions. AI extraction or manual correction may be required.
+
+### External AI Dependency
+
+AI-based extraction depends on valid API configuration and network availability. Extracted information must still pass validation.
+
+### Production Integration
+
+The prototype has not been connected to a real council ERP, supplier master database, or payment ledger.
+
+## 6. Conclusion
+
+Testing covered clean invoices, duplicates, arithmetic mismatches, missing information, credit notes, high-value invoices, scanned documents, and multiple currencies.
+
+All six reported automated backend tests passed, and the frontend production build completed successfully.
+
+The results demonstrate the core invoice extraction, validation, and triage workflow. Human review remains necessary for uncertain information and financial approval decisions.

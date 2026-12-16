@@ -1,41 +1,115 @@
 # Questions & Assumptions — City Council Invoice Triage Tool
 
-## 1. Questions I Would Ask the City Council
+## 1. Questions for the City Council
+
+Before deploying the application in a real finance environment, I would clarify the following requirements.
 
 ### Payment System & Integration
-1. **What payment/ERP system are clerks retyping into?** (e.g., SAP, Oracle Financials, Agresso/Unit4, Civica, or a CSV batch import?) Does it have an API or accept a specific CSV/XML schema?
-2. **Where does the "source of truth" for already-paid invoices live?** Should duplicate detection check only invoices uploaded to this tool, or sync nightly with the council's ERP paid ledger?
-3. **Do you have an approved supplier master list and open Purchase Order (PO) register?** Matching extracted vendor names and PO numbers against an approved supplier/PO table would catch ghost vendors and unauthorized spend.
+
+1. Which payment or ERP system do finance clerks currently use? For example, SAP, Oracle Financials, Unit4, or Civica. Does it support API integration or a specific CSV/XML import format?
+2. Where is the official record of already-paid invoices maintained? Should duplicate detection check only invoices uploaded to this application, or should it also compare against the council's existing payment records?
+3. Is there an approved supplier list and Purchase Order (PO) register available? Integrating these records would help verify suppliers and detect unauthorized or invalid purchase orders.
 
 ### Duplicate Prevention & Controls
-4. **How did last month's duplicate payment happen?** Was the same PDF emailed twice, re-scanned with a different filename, or submitted first as an invoice and later as a "Statement / Reminder"?
-5. **Can two legitimate invoices from the same supplier ever share an invoice number** (e.g., across different financial years), or is `(vendor, invoice_number)` globally unique?
+
+4. What caused the previous duplicate payment? Was the same invoice uploaded twice, submitted with a different filename, or resubmitted as a statement or reminder?
+5. Can the same supplier legitimately use the same invoice number for different financial years, or should the combination of supplier name and invoice number always be unique?
 
 ### Approval Rules & Compliance
-6. **What are the council's financial delegation thresholds?** At what amount does an invoice require a second supervisor sign-off or budget-holder approval?
-7. **Is a Purchase Order (PO) mandatory for every supplier invoice**, or are utilities/emergency callouts exempt?
-8. **How should credit notes (negative totals) and partial/stage payments be handled?**
+
+6. What are the council's financial approval limits? At what amount should a second approver or budget holder review an invoice?
+7. Is a Purchase Order mandatory for every invoice, or are certain categories, such as utilities and emergency services, exempt?
+8. How should credit notes, negative invoice amounts, and partial payments be handled?
 
 ### Data Privacy, Security & Operations
-9. **Are there UK GDPR / data-residency or procurement constraints on sending supplier invoices to external AI APIs (Gemini/OpenAI)?** Some councils require enterprise zero-data-retention agreements or on-premise OCR/LLM hosting.
-10. **Who will log in, and do you need SSO (Microsoft Entra ID) + role separation** (e.g., Intake Clerk vs. Approving Finance Officer) so the person uploading cannot self-approve above threshold?
-11. **What is the typical mix of digital PDFs vs. mobile-phone photos / skewed flatbed scans, and what currencies/date formats appear?**
 
----
+9. Are there UK GDPR, data-residency, or procurement restrictions on sending invoice documents to external AI services such as Gemini or OpenAI?
+10. Which user roles are required? Should the application support Microsoft Entra ID or another SSO solution, with separate permissions for intake clerks and approving finance officers?
+11. What types of invoice documents are commonly received: digital PDFs, scanned documents, or mobile-phone photographs? Which currencies and date formats should be supported?
 
-## 2. Assumptions I Made to Build v1 Now
+## 2. Assumptions Made for the Initial Version
 
-Where answers were not available yet, I made conservative, finance-safe assumptions and documented them in code and configuration:
+Since the council's actual systems and policies were not available, I used the following assumptions while working with the prototype.
 
-1. **Output Format:** Assumed the payment system can ingest a structured **CSV export** (`GET /api/invoices/export/csv`) of clerk-approved invoices alongside a persistent SQLite audit database (`database/invoices.db`).
-2. **Duplicate Definition (Strict by Default):** Assumed `(normalized_vendor_name, normalized_invoice_number)` must be unique (stripping suffixes like `Ltd`/`Limited`/`LLC`/`Co` and punctuation), plus exact SHA-256 file hash matching, **and** a fuzzy near-duplicate warning when the same vendor submits the same total amount within 14 days (catching OCR `O`/`0` misreads).
-3. **Currency & Date Format:** Assumed **GBP (`£`)** as the default council currency when unspecified, and **UK `DD/MM/YYYY`** date ordering when day/month are ambiguous (flagging the ambiguity with `medium` confidence for a human look).
-4. **Approval Thresholds & Policy:** Configurable via `backend/.env`:
-   - `DUAL_APPROVAL_THRESHOLD=5000` (invoices above £5,000 cannot be straight-through `SAFE_TO_APPROVE` and are flagged `NEEDS_HUMAN_LOOK`).
-   - `STALE_INVOICE_DAYS=90` (invoices older than 90 days trigger a warning).
-   - `MATH_TOLERANCE=0.02` (£0.02 rounding tolerance on line items and VAT reconciliation).
-   - Missing PO number triggers `NEEDS_HUMAN_LOOK`.
-5. **Safety Over Automation ("Fail Closed"):** Any `BLOCKED` invoice (duplicate detected, arithmetic mismatch, or missing critical field like vendor/invoice number/total) disables the **Approve for Payment** button until a clerk corrects and re-validates the fields or rejects the invoice.
-6. **AI Privacy & Offline Resilience:** Built a **dual-mode extractor**:
-   - When `GEMINI_API_KEY` (or `OPENAI_API_KEY`) is provided in `.env` or session settings, multimodal Vision AI handles PDFs and scanned images.
-   - When no external API key is configured (e.g. strict data-residency or zero-cost local review), the backend automatically uses a **local PDF text parser + heuristic extractor** so digital PDFs and text invoices still work offline with zero external data transfer.
+### 2.1 Output Format
+
+- CSV is used to export invoice information for further processing.
+- The export endpoint is `GET /api/invoices/export/csv`.
+- SQLite is used to store invoice information and audit records locally.
+- The database is located at `database/invoices.db`.
+
+### 2.2 Duplicate Detection
+
+The application uses multiple checks to identify possible duplicate invoices:
+
+- Normalize supplier names before comparing records.
+- Check supplier names together with invoice numbers.
+- Compare SHA-256 document hashes to identify identical files.
+- Flag potential near-duplicates when the same normalized supplier submits invoices with matching totals within a 14-day period.
+
+This approach also helps identify possible OCR differences, such as the characters `O` and `0`.
+
+### 2.3 Currency and Date Formats
+
+- GBP (£) is treated as the default currency when the currency is not identified.
+- UK `DD/MM/YYYY` date ordering is assumed when dates are ambiguous.
+- Uncertain date extraction is flagged for human review rather than automatically trusted.
+- Other currencies, including INR, are supported in the sample verification scenarios.
+
+### 2.4 Approval Thresholds and Validation Rules
+
+The prototype uses configurable validation settings:
+
+| Configuration | Default | Purpose |
+|---|---:|---|
+| `DUAL_APPROVAL_THRESHOLD` | 5000 | Flags high-value invoices for additional review. |
+| `STALE_INVOICE_DAYS` | 90 | Flags invoices older than 90 days. |
+| `MATH_TOLERANCE` | 0.02 | Allows small rounding differences during calculation checks. |
+
+Additional validation rules:
+
+- Missing PO information triggers a human-review warning.
+- Missing critical invoice fields can result in a blocked status.
+- High-value invoices require additional review.
+- Calculation mismatches prevent normal approval.
+
+### 2.5 Safety Over Automation
+
+The application follows a fail-closed approach for critical validation failures.
+
+- Duplicate invoices, calculation mismatches, and missing critical information are classified as `BLOCKED`.
+- Invoices requiring additional checks are classified as `NEEDS_HUMAN_LOOK`.
+- Invoices without detected validation issues are classified as `SAFE_TO_APPROVE`.
+- Corrections should be followed by re-validation before an invoice proceeds through the workflow.
+- Human review remains important for financial decisions.
+
+### 2.6 AI Extraction and Offline Processing
+
+The prototype supports AI-assisted extraction and local processing.
+
+- When a Gemini or OpenAI API key is configured, the extraction service can use AI to process supported invoice documents.
+- Without an external API key, the application can use local PDF text extraction and heuristic-based processing for supported digital documents.
+- Tesseract OCR is used for image-based invoice processing.
+- AI-extracted information is still subject to validation and human review.
+
+## 3. Known Limitations
+
+- The prototype does not connect to a real council ERP or payment ledger.
+- Supplier and purchase order verification would require access to official council records.
+- Poor-quality scans and handwritten information may reduce extraction accuracy.
+- Local extraction may not handle every invoice layout or complex table structure.
+- Authentication, SSO, and production-grade role-based access controls require further implementation.
+- External AI processing must be reviewed against the council's privacy and data-handling policies.
+- Approval thresholds should be confirmed with the council and configured according to its financial policies.
+
+## 4. Future Improvements
+
+- Integrate with the council's ERP and payment systems.
+- Connect to approved supplier and purchase order records.
+- Introduce role-based access and multi-level approval workflows.
+- Improve OCR and extraction for complex invoice layouts.
+- Add currency-specific approval thresholds.
+- Strengthen audit-log protection and document retention.
+- Add automated monitoring and operational alerts.
+
+These assumptions provide a starting point for the prototype. They should be reviewed and confirmed with the council before production use.
