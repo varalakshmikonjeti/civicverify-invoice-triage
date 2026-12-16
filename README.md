@@ -1,80 +1,64 @@
 # City Council Invoice Triage & Verification: Pushpalatha Inagala
 
 ## The problem, in my words
-A city council's accounts payable team receives hundreds of supplier invoices every week as PDFs and scans. Clerks manually retype vendor details, invoice numbers, dates, line items, and totals into the payment system. Under high volume, typos slip through, messy scans are misread, and duplicate invoices can be paid twice.
+Every week, a city council's accounts team has to deal with hundreds of supplier invoices arriving as PDFs and scanned images. Right now, clerks retype all of those details into the payment system by hand. When you do that at volume, mistakes happen—a misread digit, a line item that does not add up, or even paying the same invoice twice like what happened last month.
 
-The council does not just need "AI OCR"—they need a **trustworthy triage workbench** that extracts structured data, proves the math adds up, blocks duplicate payments before money leaves the bank, and makes it unmistakable which invoices are **Safe to Approve** versus which **Need a Human Look** or are **Blocked**.
+What the council really needs is not just an AI tool that spits out text. Clerks need a simple workbench they can actually trust: upload an invoice, see the extracted fields next to the original document, and immediately know whether it is **Safe to Approve**, **Needs a Human Look**, or is **Blocked / Do Not Pay** (for example, if it is a duplicate or the math is wrong).
 
 ## Questions I asked (and the answers), and questions I'd still ask
-Because no live stakeholder call was provided with the brief, I documented the discovery questions I would ask the council and the working assumptions I used in [QUESTIONS_AND_ASSUMPTIONS.md](./QUESTIONS_AND_ASSUMPTIONS.md).
+Since I could not speak directly with the council's finance team for this challenge, I wrote down the questions I would ask them before rolling this out for real, along with the assumptions I made so I could build a working v1 right away. You can read the full list in [QUESTIONS_AND_ASSUMPTIONS.md](./QUESTIONS_AND_ASSUMPTIONS.md).
 
-Key questions I'd still ask the council before production rollout:
-- Which payment/ERP system do clerks type into (e.g., Unit4/Agresso, SAP, Civica), and can we export CSV/API directly into it?
-- Where is the master ledger of historically paid invoices so duplicate checks cover prior months, not only new uploads?
-- What are the exact dual-approval monetary thresholds and PO-exemption categories (e.g., utilities vs. contractors)?
-- Do UK GDPR / council procurement rules require a zero-data-retention AI enterprise agreement or on-premise extraction?
+A few key things I would still want to confirm with the council:
+- **Which payment system are clerks typing into?** If they use something like Unit4/Agresso, SAP, or Civica, what exact CSV columns or API format does it expect?
+- **Where is the history of already-paid invoices?** My tool checks duplicates against everything uploaded to it, but in production it should also check the council's historical paid ledger so an older invoice cannot be re-submitted and paid again.
+- **What are the council's exact approval rules?** For example, when is a Purchase Order (PO) number strictly required vs. exempt, and what pound limit needs a second manager's sign-off?
+- **What are the data privacy rules?** Can supplier invoices be sent to an external AI API (like Gemini or OpenAI), or do UK GDPR / council policies require keeping all extraction local on-premise?
 
 ## Assumptions I made
-- **Default currency & dates:** Assumed `GBP (£)` and UK `DD/MM/YYYY` when ambiguous, while flagging ambiguous dates (`medium` confidence) for a clerk look.
-- **Duplicate guard:** Treated `(normalized_vendor_name, normalized_invoice_number)` (ignoring `Ltd`/`Limited`/`LLC`/`Co` and punctuation) and identical SHA-256 file hashes as hard `BLOCKED` duplicates, and same-vendor + same-total within 14 days as a `NEEDS_HUMAN_LOOK` near-duplicate warning.
-- **Fail-closed safety:** Any `BLOCKED` invoice (duplicate, arithmetic mismatch, or missing critical field) cannot be straight-through approved until corrected and re-validated or rejected.
-- **Dual extraction mode:** Uses **Gemini Multimodal AI** (or OpenAI) when an API key is configured, and automatically falls back to a **local PDF parser + Tesseract.js OCR + heuristic extractor** so reviewers can test PDFs, text invoices, and scanned images immediately with zero API keys.
-
-See [QUESTIONS_AND_ASSUMPTIONS.md](./QUESTIONS_AND_ASSUMPTIONS.md) for the full list.
+- **Currency and dates:** I assumed `GBP (£)` as the default currency and UK `DD/MM/YYYY` date order when a date like `08/12/2026` could be read either way—and I flag ambiguous dates for a human look instead of guessing silently.
+- **Strict duplicate check:** I blocked any upload that shares the same file hash or the same `(vendor name + invoice number)` after normalizing away punctuation and company suffixes like `Ltd` vs `Limited`. I also added a softer warning if the same vendor sends the same total amount within 14 days, in case an OCR misread turns a `0` into an `O`.
+- **Safety first:** If an invoice is `Blocked` (duplicate, math mismatch, or missing a key field like invoice number or total), the **Approve for Payment** button stays disabled until a clerk fixes and re-validates it, or rejects it.
+- **Works with or without an AI API key:** If a `GEMINI_API_KEY` (or `OPENAI_API_KEY`) is provided, the app uses multimodal Vision AI. If no key is set, it falls back to local PDF parsing (`pdf-parse`) and local image OCR (`tesseract.js`) so anyone reviewing this project can run and test PDFs, scans, and text invoices straight away.
 
 ## What I built and how to run it
-**Tech Stack:**
-- **Backend:** Node.js (v24), Express, `node:sqlite` (zero native C++ build dependencies), `multer`, `pdf-parse`, `tesseract.js`, `pdfkit`
-- **Database:** SQLite stored in `database/invoices.db` (`invoices`, `line_items`, and `audit_logs` tables; path configurable via `DB_PATH` in `backend/.env`, e.g., to point at `C:/Users/THULASI/Desktop/database/invoices.db`)
-- **Frontend:** React 18 + Vite, accessible semantic forms, responsive container-queried line-item table, native `<dialog>` audit/settings modals, split-screen document preview + verification workbench
+I built **CivicVerify**, a full-stack web app with:
+- **Backend:** Node.js (v24), Express, and SQLite (`node:sqlite`, stored in `database/invoices.db` with `invoices`, `line_items`, and `audit_logs` tables). You can also point `DB_PATH` in `backend/.env` to any folder you prefer.
+- **Frontend:** React + Vite split-screen workbench where the clerk sees the original PDF/image on the left and editable extracted fields, confidence badges, validation checks, and approve/flag/reject buttons on the right.
+- **Sample Invoices (`sample-invoices/`):** 7 test files covering a clean invoice, a `Ltd` vs `Limited` duplicate, a math error, a messy OCR text file, a high-value stale invoice, a credit note missing an invoice number, and a realistic scanned JPG invoice image.
 
-### Project Structure
-```text
-├── backend/              # Express API, SQLite DB layer, extractor & deterministic validator
-├── frontend/             # React + Vite clerk review workbench
-├── database/             # SQLite database directory (auto-initialized on boot)
-├── sample-invoices/      # 6 test invoices (clean, duplicate, math error, messy OCR, high-value, credit note)
-├── QUESTIONS_AND_ASSUMPTIONS.md
-├── VERIFICATION_LOG.md
-└── render.yaml           # Free-tier Render deployment blueprint
-```
-
-### Local Setup & Run
+### How to run it locally
 1. **Install dependencies:**
    ```bash
    npm run install:all
    ```
-2. **Configure environment (optional):**
-   Copy `backend/.env.example` to `backend/.env`.
-   - Leave `GEMINI_API_KEY` blank to run offline with the local PDF & heuristic parser, **or** add your `GEMINI_API_KEY` for Vision AI extraction on scanned images and complex PDFs (you can also paste a session-only key in the UI **Extractor & DB Settings** modal).
-   - To store the SQLite file in a custom folder (such as `C:/Users/THULASI/Desktop/database/invoices.db`), set `DB_PATH` in `backend/.env`.
-3. **Run in development (two terminals) or single production server:**
-   - **Single command (serves built React UI + API on `http://localhost:4000`):**
-     ```bash
-     npm run build
-     npm start
-     ```
-   - **Development mode (hot reload):**
-     - Terminal 1: `npm run dev:backend` (port `4000`)
-     - Terminal 2: `npm run dev:frontend` (port `5173`, proxying `/api` to `4000`)
+2. **Optional configuration:**
+   Copy `backend/.env.example` to `backend/.env`. Leave `GEMINI_API_KEY` empty to test with the built-in local PDF parser and Tesseract OCR, or add your own key (you can also paste a session-only key inside the **Extractor & DB Settings** button in the app).
+3. **Build and start:**
+   ```bash
+   npm run build
+   npm start
+   ```
+   Then open `http://localhost:4000` in your browser.
+   *(If you want hot-reload while developing, run `npm run dev:backend` and `npm run dev:frontend` in two separate terminals.)*
 
-### Free Hosting Deployment
-A `render.yaml` blueprint is included for free-tier deployment on **Render** (single Node.js web service building `frontend/dist` and serving both the React app and `/api/invoices`). Note: free ephemeral disks reset on sleep/redeploy unless paired with an external Postgres/Turso database.
+### Free hosting
+I included a [render.yaml](./render.yaml) file so the app can be deployed as a single free-tier Node web service on Render (serving both the built React frontend and the `/api/invoices` backend).
 
 ## How I checked it works
-1. **Unit & Integration Tests (`npm test`):** 5 automated tests using `node --test` and an in-memory SQLite database verify clean approval, `Ltd` vs `Limited` duplicate blocking, OCR `O`/`0` near-duplicate detection, arithmetic mismatch blocking + edit recovery, and policy threshold flagging.
-2. **End-to-End Sample Suite:** Ran all 6 generated invoices in `sample-invoices/` through the live Express endpoints (`POST /api/invoices/samples/:filename`), verified `409 Conflict` protection when attempting to approve a `BLOCKED` invoice, verified `200 OK` approval + CSV export on clean invoices, and verified the production static bundle.
+I did not just trust that the code worked—I tested it both with automated unit tests and by running real sample invoices through the app:
+- **Unit tests (`npm test`):** 5 tests using Node's built-in test runner and an in-memory SQLite database checking clean approvals, `Ltd` vs `Limited` duplicate blocking, `O`/`0` near-duplicates, math mismatch blocking + recovery after editing, and high-value/missing-PO warnings.
+- **Testing all 7 sample invoices:** I ran all 7 files in `sample-invoices/` through the backend and UI, checked that `Blocked` invoices return `409 Conflict` if someone tries to approve them, checked that approved invoices export cleanly to CSV, and verified the JPG scan extraction using local Tesseract OCR.
+- **Bugs I caught and fixed along the way:** While testing small generated PDFs, I hit a `bad XRef entry` failure in `pdf-parse` caused by Node's pooled `Buffer` `byteOffset`—wrapping the buffer in `new Uint8Array(buffer)` fixed it. I also fixed date regexes bleeding across line breaks, stripped trailing `"TAX INVOICE"` text from OCR vendor headers, and improved the UI so save/approve/flag/reject feedback appears right next to the buttons.
 
-Full observed results and bugs caught/fixed are documented in [VERIFICATION_LOG.md](./VERIFICATION_LOG.md).
+You can see the exact test results for every invoice in [VERIFICATION_LOG.md](./VERIFICATION_LOG.md).
 
 ## How I used AI tools
-I used an AI coding agent (Antigravity) as a pair-programmer to scaffold the Express + `node:sqlite` + React architecture, author the deterministic validation rules and unit tests, and follow modern HTML/CSS accessibility practices (native `<dialog>`, responsive container-query tables, semantic form controls). Every module was verified locally with `node --test` and end-to-end API runs—which uncovered real bugs (such as Node's pooled `Buffer` `byteOffset` breaking `pdf-parse` on small PDFs, and header/date regex edge cases) that I debugged and fixed directly.
+I worked with an AI coding assistant throughout this project to help me scaffold the Node.js + SQLite backend and React frontend, write the unit tests, and generate a realistic scanned supplier invoice image for testing.
+
+I treated the AI as a pair programmer rather than accepting everything blindly: I defined the council's safety rules (fail-closed blocking, duplicate normalization, math checks, and per-field confidence flags), tested every flow myself against messy invoices and real screenshots, spotted bugs in PDF parsing, OCR table extraction, and button feedback in the UI, and worked through fixing each one before pushing the final code.
 
 ## What I'd do next with more time
-- **Supplier Master & Open PO Matching:** Import the council's approved supplier and PO CSVs so unknown bank details or closed POs are automatically blocked.
-- **Persistent Cloud Storage & Auth:** Swap SQLite for PostgreSQL/Turso on free hosting, store original PDFs in S3/R2, and add Microsoft Entra ID SSO with role-based dual-approval enforcement.
-- **Offline Raster OCR Worker:** Add a local Tesseract/PaddleOCR worker for air-gapped council networks that cannot send scanned images to external Vision APIs.
-- **Batch ZIP / Email Inbox Ingestion:** Poll a dedicated `invoices@council.gov.uk` mailbox so clerks open a pre-triaged morning queue instead of uploading files one by one.
-
-## Demo: <link to a 3–5 minute video>
-*(Add your Loom / unlisted YouTube / screen-recording link here before submission.)*
+- **Match against approved suppliers and open POs:** Check extracted vendor names, bank details, and PO numbers against the council's master supplier list so unfamiliar bank changes or closed POs are flagged immediately.
+- **Move from SQLite to managed Postgres + cloud file storage:** On free hosting, local disk resets when a container sleeps, so production would use Postgres for the ledger and object storage (like S3 or R2) for the original PDFs.
+- **User accounts and role separation:** Add council SSO login so the clerk who uploads an invoice cannot also self-approve high-value payments over the threshold.
+- **Email inbox ingestion:** Automatically pull PDFs sent to an `invoices@...` mailbox so clerks start their morning with a pre-triaged queue instead of uploading files one by one.
