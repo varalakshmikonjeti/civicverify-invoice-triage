@@ -60,23 +60,19 @@ The application follows a frontend-backend architecture.
 
 ### 1. Clone the repository
 
-```bash
 git clone <YOUR_REPOSITORY_URL>
 cd Invoice-assesment
-```
 
 ### 2. Install backend dependencies
 
-```bash
 cd backend
 npm install
-```
+
 
 ### 3. Start the backend
 
-```bash
 npm start
-```
+
 
 The backend runs at:
 
@@ -86,11 +82,9 @@ The backend runs at:
 
 Open another terminal:
 
-```bash
 cd frontend
 npm install
 npm run dev
-```
 
 The frontend runs at:
 
@@ -111,19 +105,15 @@ The backend test suite covers the following scenarios:
 
 Run the backend tests:
 
-```bash
 cd backend
 npm test
-```
-
+ 
 **Observed result:** 6 tests passed.
 
 The frontend production build was also checked successfully:
 
-```bash
 cd frontend
 npm run build
-```
 
 ## Sample Invoice Scenarios
 
