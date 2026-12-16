@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, Settings, Download } from 'lucide-react';
 import {
+  apiUrl,
   fetchHealth,
   fetchInvoices,
   fetchSampleList,
@@ -192,7 +193,7 @@ export default function App() {
 
         <div className="header-actions">
           <a
-            href="/api/invoices/export/csv?workflow_status=APPROVED"
+            href={apiUrl('/api/invoices/export/csv?workflow_status=APPROVED')}
             className="btn btn-header"
             download="council-approved-invoices.csv"
           >

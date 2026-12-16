@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { TriageBadge, WorkflowBadge } from './TriageBadge';
 import { LineItemsTable } from './LineItemsTable';
+import { apiUrl } from '../api';
 
 function FieldConfidence({ meta }) {
   if (!meta || !meta.level) return null;
@@ -79,7 +80,7 @@ export function InvoiceWorkbench({
 
   const conf = invoice.field_confidence || {};
   const isBlocked = invoice.triage_status === 'BLOCKED';
-  const fileUrl = `/api/invoices/${encodeURIComponent(invoice.id)}/file`;
+  const fileUrl = apiUrl(`/api/invoices/${encodeURIComponent(invoice.id)}/file`);
 
   const handleField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));

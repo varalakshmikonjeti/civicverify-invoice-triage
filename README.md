@@ -41,8 +41,9 @@ I built **CivicVerify**, a full-stack web app with:
    Then open `http://localhost:4000` in your browser.
    *(If you want hot-reload while developing, run `npm run dev:backend` and `npm run dev:frontend` in two separate terminals.)*
 
-### Free hosting
-I included a [render.yaml](./render.yaml) file so the app can be deployed as a single free-tier Node web service on Render (serving both the built React frontend and the `/api/invoices` backend).
+### Free hosting (Netlify + Render)
+- **Frontend on Netlify:** I included [netlify.toml](./netlify.toml) (`base = "frontend"`, `command = "npm run build"`, `publish = "dist"`). Because Netlify only hosts static frontends and not a persistent SQLite + Express server, set the environment variable `VITE_API_BASE` in Netlify to your deployed backend URL (for example, `https://your-backend.onrender.com`).
+- **Backend on Render:** I included [render.yaml](./render.yaml) so the Node.js API (plus PDF/OCR extraction and SQLite) can run on Render's free tier—or serve both the frontend and backend together from one URL.
 
 ## How I checked it works
 I did not just trust that the code worked—I tested it both with automated unit tests and by running real sample invoices through the app:

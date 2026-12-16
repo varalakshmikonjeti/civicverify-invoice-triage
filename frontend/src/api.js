@@ -1,3 +1,9 @@
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
+
+export function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
+
 export function buildHeaders(extra = {}) {
   const headers = { ...extra };
   const sessionGeminiKey = sessionStorage.getItem('civicverify_gemini_key') || '';
@@ -8,7 +14,7 @@ export function buildHeaders(extra = {}) {
 }
 
 export async function fetchHealth() {
-  const res = await fetch('/api/invoices/health');
+  const res = await fetch(apiUrl('/api/invoices/health'));
   if (!res.ok) throw new Error('Backend health check failed.');
   return res.json();
 }
@@ -25,19 +31,19 @@ export async function fetchInvoices(filters = {}) {
     params.set('search', filters.search);
   }
   const qs = params.toString();
-  const res = await fetch(`/api/invoices${qs ? `?${qs}` : ''}`);
+  const res = await fetch(apiUrl(`/api/invoices${qs ? `?${qs}` : ''}`));
   if (!res.ok) throw new Error('Failed to load invoices.');
   return res.json();
 }
 
 export async function fetchSampleList() {
-  const res = await fetch('/api/invoices/samples');
+  const res = await fetch(apiUrl('/api/invoices/samples'));
   if (!res.ok) throw new Error('Failed to load sample invoice list.');
   return res.json();
 }
 
 export async function ingestSampleInvoice(filename) {
-  const res = await fetch(`/api/invoices/samples/${encodeURIComponent(filename)}`, {
+  const res = await fetch(apiUrl(`/api/invoices/samples/${encodeURIComponent(filename)}`), {
     method: 'POST',
     headers: buildHeaders(),
   });
@@ -49,7 +55,7 @@ export async function ingestSampleInvoice(filename) {
 export async function uploadInvoiceFile(file) {
   const formData = new FormData();
   formData.append('invoice', file);
-  const res = await fetch('/api/invoices/upload', {
+  const res = await fetch(apiUrl('/api/invoices/upload'), {
     method: 'POST',
     headers: buildHeaders(),
     body: formData,
@@ -60,7 +66,7 @@ export async function uploadInvoiceFile(file) {
 }
 
 export async function saveInvoiceEdits(id, payload) {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(id)}`, {
+  const res = await fetch(apiUrl(`/api/invoices/${encodeURIComponent(id)}`), {
     method: 'PUT',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -71,7 +77,7 @@ export async function saveInvoiceEdits(id, payload) {
 }
 
 export async function reextractInvoiceById(id) {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(id)}/reextract`, {
+  const res = await fetch(apiUrl(`/api/invoices/${encodeURIComponent(id)}/reextract`), {
     method: 'POST',
     headers: buildHeaders(),
   });
@@ -81,7 +87,7 @@ export async function reextractInvoiceById(id) {
 }
 
 export async function submitInvoiceDecision(id, payload) {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(id)}/decision`, {
+  const res = await fetch(apiUrl(`/api/invoices/${encodeURIComponent(id)}/decision`), {
     method: 'POST',
     headers: buildHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
@@ -92,7 +98,7 @@ export async function submitInvoiceDecision(id, payload) {
 }
 
 export async function deleteInvoiceById(id) {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(id)}`, {
+  const res = await fetch(apiUrl(`/api/invoices/${encodeURIComponent(id)}`), {
     method: 'DELETE',
   });
   const data = await res.json();
