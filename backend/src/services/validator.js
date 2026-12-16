@@ -211,7 +211,7 @@ function validateInvoice(invoiceData, options = {}) {
     if (total < 0) {
       policyNotes.push('Negative total detected (possible credit note — handle separately from standard payment run).');
     } else if (total > dualApprovalThreshold) {
-      policyNotes.push(`Total exceeds council dual-approval threshold (${invoiceData.currency || 'GBP'} ${dualApprovalThreshold.toLocaleString()}).`);
+      policyNotes.push(`Total exceeds council dual-approval threshold (${invoiceData.currency || 'INR'} ${dualApprovalThreshold.toLocaleString()}).`);
     }
   }
 
@@ -227,7 +227,7 @@ function validateInvoice(invoiceData, options = {}) {
       id: 'council_policy',
       label: 'Council Payment Policy',
       status: 'pass',
-      detail: `PO number present and amount is within standard clerk approval limit (${invoiceData.currency || 'GBP'} ${dualApprovalThreshold.toLocaleString()}).`,
+      detail: `PO number present and amount is within standard clerk approval limit (${invoiceData.currency || 'INR'} ${dualApprovalThreshold.toLocaleString()}).`,
     });
   }
 

@@ -179,6 +179,15 @@ export default function App() {
   };
 
   const selectedInvoice = invoices.find((inv) => inv.id === selectedId) || null;
+  const primaryCurrency = selectedInvoice?.currency || invoices[0]?.currency || 'INR';
+  const pendingSymbol =
+    primaryCurrency === 'INR'
+      ? '₹'
+      : primaryCurrency === 'USD'
+        ? '$'
+        : primaryCurrency === 'EUR'
+          ? '€'
+          : '£';
 
   return (
     <div>
@@ -247,7 +256,7 @@ export default function App() {
           <div className="stat-card">
             <div className="stat-label">Pending Value</div>
             <div className="stat-value tabular">
-              £{Number(stats.totalPendingAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {pendingSymbol}{Number(stats.totalPendingAmount || 0).toLocaleString(primaryCurrency === 'INR' ? 'en-IN' : undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
         </section>

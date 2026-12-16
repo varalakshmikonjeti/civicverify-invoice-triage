@@ -1,10 +1,12 @@
 import { useId } from 'react';
 import { TriageBadge, WorkflowBadge } from './TriageBadge';
 
-function formatMoney(amount, currency = 'GBP') {
+function formatMoney(amount, currency = 'INR') {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return '—';
-  const symbol = currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£';
-  return `${symbol}${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const symbol =
+    currency === 'INR' ? '₹' : currency === 'USD' ? '$' : currency === 'EUR' ? '€' : '£';
+  const locale = currency === 'INR' ? 'en-IN' : undefined;
+  return `${symbol}${Number(amount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function QueueSidebar({

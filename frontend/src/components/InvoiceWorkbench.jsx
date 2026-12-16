@@ -30,7 +30,7 @@ function toFormState(invoice) {
     po_number: invoice.po_number ?? '',
     invoice_date: invoice.invoice_date ?? '',
     due_date: invoice.due_date ?? '',
-    currency: invoice.currency || 'GBP',
+    currency: invoice.currency || 'INR',
     subtotal: invoice.subtotal ?? '',
     tax_amount: invoice.tax_amount ?? '',
     total_amount: invoice.total_amount ?? '',
@@ -318,6 +318,7 @@ export function InvoiceWorkbench({
                     value={form.currency}
                     onChange={(e) => handleField('currency', e.target.value)}
                   >
+                    <option value="INR">INR (₹)</option>
                     <option value="GBP">GBP (£)</option>
                     <option value="USD">USD ($)</option>
                     <option value="EUR">EUR (€)</option>

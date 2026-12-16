@@ -146,6 +146,24 @@ Amount Due: £1,177.20
     'Total Due: -£228.00',
   ]);
 
+  // 8. Indian Rupee (INR / Rs.) GST Municipal Invoice -> SAFE_TO_APPROVE
+  await createPdfFile(path.join(SAMPLES_DIR, '08-indian-rupee-gst-invoice.pdf'), [
+    '# GST TAX INVOICE (INR)',
+    'Vendor: Deccan Civic Infra Pvt Ltd',
+    'VAT Reg No: 36AABCD1234E1Z5',
+    'Invoice Number: DCI-2026-0891',
+    'Purchase Order: PO-MC-4412',
+    'Invoice Date: 2026-12-12',
+    'Due Date: 2027-01-11',
+    '---',
+    'LED Streetlight Fixture 90W        4       Rs. 850.00     Rs. 3400.00',
+    'Pole Mounting Bracket Kit          4       Rs. 150.00     Rs. 600.00',
+    '---',
+    'Subtotal: Rs. 4,000.00',
+    'GST (18%): Rs. 720.00',
+    'Grand Total: Rs. 4,720.00',
+  ]);
+
   return fs.readdirSync(SAMPLES_DIR).sort();
 }
 

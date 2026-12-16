@@ -14,7 +14,7 @@ Extract structured invoice data from the provided document. Return ONLY valid JS
   "po_number": string | null,
   "invoice_date": string | null, // ISO YYYY-MM-DD
   "due_date": string | null,     // ISO YYYY-MM-DD
-  "currency": string,            // 3-letter code e.g. GBP, USD, EUR
+  "currency": string,            // 3-letter code e.g. INR, GBP, USD, EUR
   "subtotal": number | null,
   "tax_amount": number | null,
   "total_amount": number | null,
@@ -128,17 +128,18 @@ function normalizeDateString(raw) {
 function parseMoney(raw) {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
-  const cleaned = String(raw).replace(/[£$€,\s]/g, '');
+  const cleaned = String(raw).replace(/(?:Rs\.?|INR|GBP|USD|EUR|[₹£$€,\s])/gi, '');
   if (!cleaned) return null;
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : null;
 }
 
 function detectCurrency(text) {
+  if (/₹|\bINR\b|\bRs\.?\s*\d/i.test(text)) return 'INR';
   if (/£|\bGBP\b/i.test(text)) return 'GBP';
   if (/€|\bEUR\b/i.test(text)) return 'EUR';
   if (/\$|\bUSD\b/i.test(text)) return 'USD';
-  return 'GBP';
+  return 'INR';
 }
 
 function extractWithLocalHeuristics(text, fileName) {
@@ -224,23 +225,23 @@ function extractWithLocalHeuristics(text, fileName) {
     fieldConfidence.due_date = { level: 'medium', note: 'Due date not explicitly stated.' };
   }
 
-  // Totals: Subtotal, Tax/VAT, Total
-  const subtotalMatch = text.match(/(?:Sub\s*-?\s*total|Net\s*Total|Net\s*Amount)\s*[:\-]?\s*([\-]?[£$€]?\s*[0-9,]+\.[0-9]{2})/i);
+  // Totals: Subtotal, Tax/VAT/GST, Total
+  const subtotalMatch = text.match(/(?:Sub\s*-?\s*total|Net\s*Total|Net\s*Amount|Taxable\s*Value)\s*[:\-]?\s*([\-]?(?:Rs\.?\s*|[₹£$€])?\s*[0-9,]+\.[0-9]{2})/i);
   const subtotal = subtotalMatch ? parseMoney(subtotalMatch[1]) : null;
   fieldConfidence.subtotal = subtotal !== null
     ? { level: 'high', note: 'Matched subtotal line.' }
     : { level: 'medium', note: 'Subtotal not explicitly labelled.' };
 
-  const taxMatch = text.match(/(?:VAT(?:\s*\(\d+%?\))?|Tax(?:\s*\(\d+%?\))?|GST)\s*[:\-]?\s*([\-]?[£$€]?\s*[0-9,]+\.[0-9]{2})/i);
+  const taxMatch = text.match(/(?:VAT(?:\s*\(\d+%?\))?|Tax(?:\s*\(\d+%?\))?|GST(?:\s*\(\d+%?\))?)\s*[:\-]?\s*([\-]?(?:Rs\.?\s*|[₹£$€])?\s*[0-9,]+\.[0-9]{2})/i);
   const taxAmount = taxMatch ? parseMoney(taxMatch[1]) : null;
   fieldConfidence.tax_amount = taxAmount !== null
-    ? { level: 'high', note: 'Matched tax/VAT line.' }
-    : { level: 'medium', note: 'Tax/VAT amount not explicitly labelled.' };
+    ? { level: 'high', note: 'Matched tax/VAT/GST line.' }
+    : { level: 'medium', note: 'Tax/VAT/GST amount not explicitly labelled.' };
 
   // Prefer "Total Due" / "Grand Total" / "Balance Due" / "Invoice Total" / standalone "Total:"
   const totalRegexes = [
-    /(?:Grand\s*Total|Invoice\s*Total|Total\s*Due|Amount\s*Due|Balance\s*Due|Total\s*Payable)\s*[:\-]?\s*([\-]?[£$€]?\s*[0-9,]+\.[0-9]{2})/i,
-    /^Total\s*[:\-]?\s*([\-]?[£$€]?\s*[0-9,]+\.[0-9]{2})/im,
+    /(?:Grand\s*Total|Invoice\s*Total|Total\s*Due|Amount\s*Due|Balance\s*Due|Total\s*Payable)\s*[:\-]?\s*([\-]?(?:Rs\.?\s*|[₹£$€])?\s*[0-9,]+\.[0-9]{2})/i,
+    /^Total\s*[:\-]?\s*([\-]?(?:Rs\.?\s*|[₹£$€])?\s*[0-9,]+\.[0-9]{2})/im,
   ];
   let totalAmount = null;
   for (const re of totalRegexes) {
@@ -284,7 +285,7 @@ function extractWithLocalHeuristics(text, fileName) {
     }
 
     // Pattern B: "Road grit salt bags - 20 x 18.50 = 370.00" or "Consulting (4 hrs @ 120.00) 480.00"
-    const inlineMatch = line.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*[x×@]\s*[£$€]?([0-9,]+\.[0-9]{2})\s*(?:=|\s)\s*([\-]?[£$€]?[0-9,]+\.[0-9]{2})$/i);
+    const inlineMatch = line.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*[x×@]\s*(?:Rs\.?\s*|[₹£$€])?([0-9,]+\.[0-9]{2})\s*(?:=|\s)\s*([\-]?(?:Rs\.?\s*|[₹£$€])?[0-9,]+\.[0-9]{2})$/i);
     if (inlineMatch) {
       lineItems.push({
         description: inlineMatch[1].replace(/[-–:\s]+$/, '').trim(),
@@ -297,8 +298,8 @@ function extractWithLocalHeuristics(text, fileName) {
     }
 
     // Pattern C: OCR table row with optional qty and currency-prefixed Unit Price + Line Total
-    // e.g. "Storm Drain Clearance - High St 4 £285.00 £1,140.00" or "Storm Drain Clearance - High St £285.00 £1,140.00"
-    const ocrRowMatch = line.match(/^(.+?)\s+(?:(\d+(?:\.\d+)?)\s+)?([£$€]\s*[0-9,]+\.[0-9]{2})\s+([\-]?[£$€]\s*[0-9,]+\.[0-9]{2})$/);
+    // e.g. "Storm Drain Clearance - High St 4 £285.00 £1,140.00" or "Road Patching 5 Rs. 1,200.00 Rs. 6,000.00"
+    const ocrRowMatch = line.match(/^(.+?)\s+(?:(\d+(?:\.\d+)?)\s+)?((?:Rs\.?\s*|[₹£$€])\s*[0-9,]+\.[0-9]{2})\s+([\-]?(?:Rs\.?\s*|[₹£$€])\s*[0-9,]+\.[0-9]{2})$/i);
     if (ocrRowMatch) {
       const desc = ocrRowMatch[1].trim();
       const explicitQty = ocrRowMatch[2] ? Number(ocrRowMatch[2]) : null;
@@ -360,7 +361,7 @@ function sanitizeAiPayload(rawJson) {
     po_number: rawJson.po_number || null,
     invoice_date: rawJson.invoice_date || null,
     due_date: rawJson.due_date || null,
-    currency: rawJson.currency || 'GBP',
+    currency: rawJson.currency || 'INR',
     subtotal: parseMoney(rawJson.subtotal),
     tax_amount: parseMoney(rawJson.tax_amount),
     total_amount: parseMoney(rawJson.total_amount),

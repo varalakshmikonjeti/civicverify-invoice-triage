@@ -186,3 +186,26 @@ test('flags missing PO and high-value invoice as NEEDS_HUMAN_LOOK', () => {
   assert.match(policyCheck.detail, /Missing Purchase Order/);
   assert.match(policyCheck.detail, /dual-approval threshold/);
 });
+
+test('extracts Indian Rupee (INR / Rs. / ₹) and GST invoice accurately', () => {
+  const sampleText = `
+    Vendor: Deccan Civic Infra Pvt Ltd
+    Invoice Number: DCI-2026-0891
+    Purchase Order: PO-MC-4412
+    Invoice Date: 2026-12-12
+    Due Date: 2027-01-11
+    LED Streetlight 90W | 4 | ₹850.00 | ₹3,400.00
+    Pole Bracket Kit | 4 | Rs. 150.00 | Rs. 600.00
+    Subtotal: ₹4,000.00
+    GST (18%): ₹720.00
+    Grand Total: ₹4,720.00
+  `;
+  const { extracted } = extractWithLocalHeuristics(sampleText, 'inr.txt');
+  assert.equal(extracted.currency, 'INR');
+  assert.equal(extracted.subtotal, 4000);
+  assert.equal(extracted.tax_amount, 720);
+  assert.equal(extracted.total_amount, 4720);
+
+  const result = validateInvoice({ id: 'inv_inr', file_hash: 'hash_inr', ...extracted });
+  assert.equal(result.triageStatus, 'SAFE_TO_APPROVE');
+});

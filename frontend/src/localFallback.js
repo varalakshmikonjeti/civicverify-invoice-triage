@@ -8,6 +8,7 @@ const SAMPLE_FILES = [
   '05-high-value-roof-repairs.pdf',
   '06-missing-number-credit-note.pdf',
   '07-scanned-harbourview-invoice.jpg',
+  '08-indian-rupee-gst-invoice.pdf',
 ];
 
 const SAMPLE_FIXTURES = {
@@ -184,6 +185,26 @@ const SAMPLE_FIXTURES = {
       due_date: { level: 'medium', note: 'Assumed DD/MM/YYYY (ambiguous with MM/DD/YYYY).' },
     },
   },
+  '08-indian-rupee-gst-invoice.pdf': {
+    file_type: 'application/pdf',
+    extraction_provider: 'browser-pdf-sample',
+    raw_text: `GST TAX INVOICE (INR)\nVendor: Deccan Civic Infra Pvt Ltd\nVAT Reg No: 36AABCD1234E1Z5\nInvoice Number: DCI-2026-0891\nPurchase Order: PO-MC-4412\nInvoice Date: 2026-12-12 | Due Date: 2027-01-11\nSubtotal: Rs. 4,000.00 | GST (18%): Rs. 720.00 | Grand Total: Rs. 4,720.00`,
+    vendor_name: 'Deccan Civic Infra Pvt Ltd',
+    vendor_tax_id: '36AABCD1234E1Z5',
+    invoice_number: 'DCI-2026-0891',
+    po_number: 'PO-MC-4412',
+    invoice_date: '2026-12-12',
+    due_date: '2027-01-11',
+    currency: 'INR',
+    subtotal: 4000,
+    tax_amount: 720,
+    total_amount: 4720,
+    line_items: [
+      { description: 'LED Streetlight Fixture 90W', quantity: 4, unit_price: 850, line_total: 3400, confidence: 'high' },
+      { description: 'Pole Mounting Bracket Kit', quantity: 4, unit_price: 150, line_total: 600, confidence: 'high' },
+    ],
+    field_confidence: {},
+  },
 };
 
 function readStore() {
@@ -323,7 +344,7 @@ function validateLocal(record, allInvoices) {
   const policyNotes = [];
   if (!record.po_number?.trim()) policyNotes.push('Missing Purchase Order (PO) reference.');
   if (tot !== null && tot < 0) policyNotes.push('Negative total detected (credit note).');
-  if (tot !== null && tot > 5000) policyNotes.push('Total exceeds council dual-approval threshold (GBP 5,000).');
+  if (tot !== null && tot > 5000) policyNotes.push(`Total exceeds council dual-approval threshold (${record.currency || 'INR'} 5,000).`);
   checks.push(
     policyNotes.length
       ? { id: 'council_policy', label: 'Council Payment Policy', status: 'warn', detail: policyNotes.join(' ') }
@@ -453,7 +474,7 @@ export const localFallbackApi = {
       po_number: null,
       invoice_date: null,
       due_date: null,
-      currency: 'GBP',
+      currency: 'INR',
       subtotal: null,
       tax_amount: null,
       total_amount: null,
