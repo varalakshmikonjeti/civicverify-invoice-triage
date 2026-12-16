@@ -1,0 +1,9 @@
+node_modules/
+frontend/dist/
+backend/.env
+backend/uploads/
+backend/.tess-cache/
+database/*.db
+database/*.db-wal
+database/*.db-shm
+.DS_Store

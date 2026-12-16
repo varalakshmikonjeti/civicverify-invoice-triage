@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: civicverify-council-invoices
+    runtime: node
+    plan: free
+    buildCommand: npm install --prefix backend && npm install --prefix frontend && npm run build --prefix frontend
+    startCommand: npm start --prefix backend
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: PORT
+        value: 10000
+      - key: DB_PATH
+        value: ../database/invoices.db
+      - key: GEMINI_API_KEY
+        sync: false
