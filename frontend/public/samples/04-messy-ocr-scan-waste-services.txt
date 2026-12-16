@@ -1,0 +1,15 @@
+SCAN QUALITY: POOR (Skewed thermal print)
+Thames Valley Waste & Recycling Ltd
+Tax ID: GB77320911
+Inv No: TVW-2026-0O71
+Invoice Date: 04/05/2026
+Due Date: 03/06/2026
+PO: N/A
+
+Skip Hire 8yd (Park Depot) | 3 | £210.00 | £630.00
+Green Waste Disposal Tonnage | 4.5 | £68.00 | £306.00
+[illegible] surcharge ??? | 1 | £45.00 | £45.00
+
+Subtotal: £981.00
+VAT (20%): £196.20
+Amount Due: £1,177.20

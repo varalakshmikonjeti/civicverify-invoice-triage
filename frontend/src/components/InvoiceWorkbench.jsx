@@ -80,7 +80,7 @@ export function InvoiceWorkbench({
 
   const conf = invoice.field_confidence || {};
   const isBlocked = invoice.triage_status === 'BLOCKED';
-  const fileUrl = apiUrl(`/api/invoices/${encodeURIComponent(invoice.id)}/file`);
+  const fileUrl = invoice.preview_url || apiUrl(`/api/invoices/${encodeURIComponent(invoice.id)}/file`);
 
   const handleField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));

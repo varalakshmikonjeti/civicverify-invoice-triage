@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, Settings, Download } from 'lucide-react';
 import {
   apiUrl,
+  isBackendAvailable,
   fetchHealth,
   fetchInvoices,
   fetchSampleList,
@@ -12,6 +13,7 @@ import {
   submitInvoiceDecision,
   deleteInvoiceById,
 } from './api';
+import { localFallbackApi } from './localFallback';
 import { UploadPanel } from './components/UploadPanel';
 import { QueueSidebar } from './components/QueueSidebar';
 import { InvoiceWorkbench } from './components/InvoiceWorkbench';
@@ -192,14 +194,27 @@ export default function App() {
         </div>
 
         <div className="header-actions">
-          <a
-            href={apiUrl('/api/invoices/export/csv?workflow_status=APPROVED')}
+          <button
+            type="button"
             className="btn btn-header"
-            download="council-approved-invoices.csv"
+            onClick={async () => {
+              if (await isBackendAvailable()) {
+                window.location.href = apiUrl('/api/invoices/export/csv?workflow_status=APPROVED');
+              } else {
+                const csv = localFallbackApi.exportApprovedCsv();
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'council-approved-invoices.csv';
+                a.click();
+                URL.revokeObjectURL(url);
+              }
+            }}
           >
             <Download size={15} aria-hidden="true" />
             Export Approved CSV
-          </a>
+          </button>
           <button
             type="button"
             className="btn btn-header"
